@@ -79,10 +79,15 @@ are independent persisted concepts.
 
 - `POST /api/import/analyze` accepts exactly one XLSX or PDF statement per
   staged session. It parses and previews without changing live financial data.
+  Reviewable merchants may include `recurring_options` keyed by display group.
 - `POST /api/import/commit` revalidates the staged statement and reviewed
   decisions, creates a verified encrypted PostgreSQL backup, and atomically
   commits the approved mappings, transactions, duplicate links, coverage and
   audit rows.
+  Exact display links can request `recurring_membership` with a
+  `mode` of `suggested` or `manual` and the option's `revision`.
+  Commit checks that revision and eligibility under the write lock and saves
+  the alias membership with the new transaction.
 - `POST /api/import/cancel` removes the temporary staged session without live
   database writes.
 

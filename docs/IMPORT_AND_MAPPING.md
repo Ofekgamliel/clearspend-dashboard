@@ -163,6 +163,14 @@ Automatic suggestions may preselect a display identity, unanimous category,
 resolution, and permanent scope when an existing alias-family match is clear.
 Suggestions remain editable and are not persisted until import approval.
 
+An exact display link may also add a new alias to an active reviewed recurring
+profile. Preselect membership only for a single new scheduled charge that
+matches the same provider, card, currency, amount and cadence of the two
+preceding charges on one fixed recurring profile, with no competing match.
+Other eligible links require an explicit selection. Prior alias membership
+decisions and existing profile settings are preserved. Approval saves the
+membership only when a new transaction for that alias is imported.
+
 ### Permanent merchant category
 
 Stored in `merchant_mappings` and keyed by exact normalized merchant name. It

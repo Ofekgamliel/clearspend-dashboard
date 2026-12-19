@@ -2,6 +2,51 @@ import { expect, test } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+test('recurring alias suggestions are preselected, shown at approval and reversible', async ({ page }) => {
+  await page.route('**/api/import/analyze', async (route) => {
+    const identity = {
+      canonical_group_id: 'synthetic-import-profile', display_name: 'Synthetic Browser Import',
+      aliases: 1, transactions: 2, alias_names: ['synthetic browser import legacy'],
+      category_status: 'unanimous', category: 'Utilities', categories: [{ category: 'Utilities', aliases: 1 }],
+    };
+    await route.fulfill({ json: {
+      batch_id: 'synthetic-import',
+      files: [{ filename: 'synthetic.xlsx', kind: 'statement', provider: 'synthetic', status: 'ready', parsed: 1, new_rows: 1, reconciliation: { status: 'matched' } }],
+      display_identities: [identity],
+      categories: ['Utilities'],
+      merchants: [{
+        merchant_normalized: 'synthetic browser import', merchant_raw: 'Synthetic Browser Import',
+        needs_review: true, transactions: 1, amount: 30, providers: ['synthetic'],
+        first_date: '2030-12-10', last_date: '2030-12-10',
+        recurring_options: {
+          [identity.canonical_group_id]: { display_name: identity.display_name, cadence: 'Monthly', suggested: true, revision: '2030-11-10T00:00:00Z' },
+        },
+      }],
+      new_transactions: [{ merchant_normalized: 'synthetic browser import', merchant: 'Synthetic Browser Import', transaction_date: '2030-12-10', amount: 30 }],
+      exact_duplicates: [], possible_duplicates: [], pending_transactions: [], coverage_warnings: [], upload_errors: [],
+    } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Manage data' }).click();
+  await page.getByRole('menuitem', { name: /Import statements/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Import statements' });
+  await dialog.locator('input[type="file"]').setInputFiles(path.join(tmpdir(), 'clearspend-browser-e2e-statement.xlsx'));
+  const next = dialog.getByRole('button', { name: 'Continue' });
+  await next.click();
+  const membership = dialog.getByRole('checkbox', { name: /Add to Synthetic Browser Import recurring profile/ });
+  await expect(membership).toBeChecked();
+  await next.click();
+  await next.click();
+  const approval = dialog.getByText('Recurring profiles to update', { exact: true });
+  await expect(approval).toBeVisible();
+  await dialog.getByRole('button', { name: /Merchants/ }).click();
+  await membership.uncheck();
+  await next.click();
+  await next.click();
+  await expect(dialog.getByRole('button', { name: 'Approve & import' })).toBeVisible();
+  await expect(approval).toHaveCount(0);
+});
+
 test('all five import stages review and commit a synthetic statement', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Manage data' }).click();

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import os
+from io import BytesIO
 import tempfile
 import unittest
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Iterator
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -32,6 +34,8 @@ from clearspend.database.postgresql_provisioning import (
 )
 from clearspend.database.settings import PostgreSQLSettings
 from clearspend.events.queries import events_payload
+from clearspend.http.imports import commit_staged_import, process_import_uploads
+from clearspend.http.multipart import UploadedFile
 from clearspend.observations.payloads import observations_payload
 from clearspend.recurring.queries import upcoming_payload
 from clearspend.reporting.dashboard import dashboard_payload
@@ -609,6 +613,76 @@ class AuthoritativePostgreSQLIntegrationTests(unittest.TestCase):
                 "SELECT COUNT(*) AS count FROM transactions"
             ).fetchone()["count"]
         self.assertEqual((imports, transactions), (0, 0))
+
+    def test_staged_recurring_alias_approval_commits_with_the_statement(self) -> None:
+        group = "synthetic browser legacy"
+        revision = "2030-11-15T10:00:00+00:00"
+        transaction_id = self._seed_transaction()
+        with database_transaction(self.runtime_pool) as connection:
+            connection.execute(
+                """UPDATE transactions SET merchant_normalized=?,merchant_raw=?,provider='isracard',
+                card_last4='0003',charged_amount=300,charged_currency='ILS',
+                transaction_date='2030-10-10',billing_month='2030-10' WHERE id=?""",
+                (group, "Synthetic Browser Legacy", transaction_id),
+            )
+            connection.execute(
+                """INSERT INTO transactions(transaction_key,base_key,occurrence,provider,card_last4,source_sheet,
+                transaction_date,billing_month,merchant_raw,merchant_normalized,
+                charged_amount,charged_currency,first_import_id,created_at)
+                SELECT 'pg-recurring-nov','pg-recurring-nov',1,provider,card_last4,source_sheet,
+                '2030-11-10','2030-11',merchant_raw,merchant_normalized,
+                charged_amount,charged_currency,first_import_id,created_at FROM transactions WHERE id=?""",
+                (transaction_id,),
+            )
+            connection.execute(
+                """INSERT INTO recurring_profiles(canonical_group_id,display_name,verdict,recurring_type,
+                cadence,cadence_months,lifecycle_status,updated_at)
+                VALUES(?,?,'recurring','Fixed recurring','Monthly',1,'active',?)""",
+                (group, "Synthetic Browser Legacy", revision),
+            )
+            connection.execute(
+                """INSERT INTO recurring_profile_members(canonical_group_id,merchant_normalized,included,updated_at)
+                VALUES(?,?,TRUE,?)""", (group, group, revision),
+            )
+
+        source = create_browser_statement()
+        self.addCleanup(source.unlink, missing_ok=True)
+        with tempfile.TemporaryDirectory() as directory:
+            staged = {}
+            preview, status = process_import_uploads(
+                self.runtime_pool, staged, [UploadedFile(source.name, BytesIO(source.read_bytes()))],
+                local_state_directory=Path(directory),
+            )
+            self.assertEqual(status, 200)
+            merchant = preview["merchants"][0]
+            option = merchant["recurring_options"][group]
+            self.assertTrue(option["suggested"])
+            request = {
+                "batch_id": preview["batch_id"],
+                "decisions": [{
+                    "merchant_normalized": merchant["merchant_normalized"],
+                    "canonical_group_id": group, "display_name": "Synthetic Browser Legacy",
+                    "resolution": "link", "scope": "exact", "category": "Utilities",
+                    "recurring_membership": {"mode": "suggested", "revision": option["revision"]},
+                }],
+            }
+            with patch("clearspend.staging.service.create_verified_postgresql_backup",
+                       return_value=Path("synthetic-backup.dump.enc")) as backup:
+                result, status = commit_staged_import(
+                    self.runtime_pool, staged, request, postgresql_backup=self._backup_configuration(),
+                )
+            backup.assert_called_once()
+            self.assertEqual(status, 200)
+            self.assertEqual(result["results"][0]["inserted"], 1)
+            self.assertEqual(staged, {})
+
+        forecast = upcoming_payload(
+            self.runtime_pool, "all", clock=lambda: datetime(2030, 12, 15, tzinfo=ZoneInfo("Asia/Jerusalem")),
+        )
+        december, january, _ = forecast["months"]
+        self.assertEqual((december["confirmed_total"], december["forecast_total"]), (300, 0))
+        self.assertEqual(len(december["payments"]), 1)
+        self.assertEqual(january["forecast_total"], 300)
 
 
 if __name__ == "__main__":

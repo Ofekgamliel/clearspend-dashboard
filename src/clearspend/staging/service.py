@@ -17,6 +17,7 @@ from clearspend.database.postgresql_backup import (
 from clearspend.database.settings import DatabaseBackend
 from clearspend.import_engine import ImportDatabase
 from clearspend.staging.coverage import save_import_coverage
+from clearspend.staging.recurring import reviewed_recurring_aliases, save_recurring_aliases
 from clearspend.staging.decisions import (
     apply_imported_transaction_decisions,
     apply_permanent_merchant_decisions,
@@ -59,6 +60,7 @@ def _persist_reviewed_statement(
     db = ImportDatabase.from_connection(connection, backend)
     results: list[dict] = []
     now = datetime.now().astimezone().isoformat()
+    memberships = reviewed_recurring_aliases(connection, analysis, decision_map)
     apply_permanent_merchant_decisions(connection, decision_map, now)
     for file_index, staged_file in enumerate(uploads):
         pending_keys = {
@@ -109,6 +111,10 @@ def _persist_reviewed_statement(
                     0,
                 )
                 result["excluded"] = excluded
+        if memberships:
+            if result.get("kind") == "income" or not result.get("import_id"):
+                raise ValueError("The recurring alias requires a new statement transaction.")
+            save_recurring_aliases(connection, result["import_id"], memberships, now)
         result["filename"] = staged_file["filename"]
         results.append(result)
     return results

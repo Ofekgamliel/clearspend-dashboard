@@ -15,16 +15,17 @@ from clearspend.staging.merchants import (
     resolve_staged_merchants,
 )
 from clearspend.staging.references import staged_reference_data
+from clearspend.staging.recurring import recurring_alias_options
 from clearspend.staging.rules import staged_transaction_summary, statement_reconciliation_total
 from tools.profile_samples import sha256_path
 
 
 def analyze_staged_files(
-    database: DatabaseTarget, uploads: list[tuple[str, Path]],
+    database: DatabaseTarget, uploads: list[tuple[str, Path]], *, include_preview: bool = True,
 ) -> dict:
     """Analyze uploads against existing data without writing to the database."""
     with database_connection(database) as connection:
-        categories, identities = staged_reference_data(connection)
+        categories, identities = staged_reference_data(connection) if include_preview else ([], [])
         files: list[dict] = []
         merchant_groups: dict[str, dict] = {}
         exact_duplicates: list[dict] = []
@@ -74,7 +75,7 @@ def analyze_staged_files(
                 pending_keys=result["pending_keys"],
             )
         merchants = resolve_staged_merchants(connection, merchant_groups)
-        return {
+        analysis = {
             "files": files,
             "merchants": merchants,
             "categories": categories,
@@ -85,3 +86,9 @@ def analyze_staged_files(
             "pending_transactions": pending_transactions,
             "coverage_warnings": coverage_warnings,
         }
+        if include_preview:
+            options = recurring_alias_options(connection, analysis)
+            for merchant in merchants:
+                if candidates := options.get(merchant["merchant_normalized"]):
+                    merchant["recurring_options"] = candidates
+        return analysis

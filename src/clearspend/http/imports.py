@@ -112,6 +112,7 @@ def commit_staged_import(
     analysis = analyze_staged_files(
         database,
         [(item["filename"], item["path"]) for item in batch["uploads"]],
+        include_preview=False,
     )
     required_reconciliation = {
         item["filename"]
