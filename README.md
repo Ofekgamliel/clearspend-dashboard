@@ -9,8 +9,8 @@
   <img src="https://img.shields.io/badge/PostgreSQL-Supabase-4169e1" alt="PostgreSQL Supabase" />
 </p>
 
-<p align="center"><a href="docs/assets/readme/dashboard-full-navy.png"><img src="docs/assets/readme/dashboard-preview-navy.png" alt="ClearSpend dashboard preview in Navy &amp; Coral" width="960" /></a></p>
-<p align="center"><sub>Navy &amp; Coral · Illustrative sample data</sub></p>
+<p align="center"><a href="docs/assets/readme/dashboard-full-navy.png"><img src="docs/assets/readme/dashboard-scroll-navy.gif" alt="Animated scrolling preview of ClearSpend in Navy &amp; Coral" width="960" /></a></p>
+<p align="center"><sub>Navy &amp; Coral · Illustrative sample data · Click for full-size view</sub></p>
 
 <details>
 <summary>View full dashboard</summary>
