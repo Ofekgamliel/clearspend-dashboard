@@ -169,8 +169,9 @@ Local review prototypes derived from real dashboard data must remain ignored.
   exact matches, and whether categories differ inside one display identity.
 - Transaction-specific category correction remains accessible from transaction
   details and must state that it does not change the permanent merchant rule.
-- Adding or removing a recurring decision belongs in merchant management. The
-  Recurring & commitments modal links there but remains focused on monitoring.
+- Creating, changing, or removing a recurring profile belongs in merchant
+  management. Import review can add a new alias to an existing profile.
+  The Recurring & commitments modal links to management for review.
 - When a display identity contains several original merchant aliases, recurring
   management must show and save the included aliases explicitly.
 - Removing a recurring decision requires confirmation, preserves transactions
@@ -232,6 +233,8 @@ Local review prototypes derived from real dashboard data must remain ignored.
 - Keep the staged-import steps visually distinct and show complete row status,
   reconciliation, coverage warnings, merchant decisions, and insertion preview
   before approval.
+- Show proposed recurring alias membership in Merchants and Approve. Let the
+  user deselect it before importing.
 - Select controls in dense tables must match the surrounding typography, keep
   their arrow inset, and open above neighboring panels rather than behind them.
 - Observation cards open their evidence without changing transactions or rules.

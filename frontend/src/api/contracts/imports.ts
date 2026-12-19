@@ -12,10 +12,12 @@ export interface StagedTransaction {
   installment_number?: number | null; installment_total?: number | null; reason?: string; matched_transaction_id?: number;
   matched_transaction_ids?: number[]; matched_rows?: Array<{ id: number; merchant_raw?: string; provider?: string; card_last4?: string; transaction_date?: string | null; billing_date?: string | null; billing_month?: string | null }>; reviewed_new?: boolean;
 }
+export interface RecurringAliasOption { display_name: string; cadence: string; suggested: boolean; revision: string }
 export interface StagedMerchant {
   merchant_normalized: string; merchant_raw: string; display_name: string; canonical_group_id: string | null; category: string;
   subcategory: string | null; provider_category: string | null; needs_review: boolean; match_source: string; transactions: number; amount: number;
   providers: string[]; first_date: string; last_date: string;
+  recurring_options?: Record<string, RecurringAliasOption>;
 }
 export interface DisplayIdentityReference {
   canonical_group_id: string; display_name: string; aliases: number; transactions: number; alias_names: string[];
@@ -30,6 +32,7 @@ export interface StagedImportBatch {
 export interface ImportMerchantDecision {
   merchant_normalized: string; resolution: 'create' | 'link' | 'provider' | 'needs_review' | 'exclude'; category: string;
   display_name: string; canonical_group_id: string; scope: 'exact' | 'batch'; suggested_match?: boolean;
+  recurring_membership?: { mode: 'suggested' | 'manual'; revision: string };
 }
 export interface CommitImportRequest {
   batch_id: string; decisions: ImportMerchantDecision[]; duplicate_decisions: Array<{ candidate_id: string; action: 'skip' | 'import' }>;

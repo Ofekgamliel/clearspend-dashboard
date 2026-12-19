@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { DisplayIdentityReference, ImportMerchantDecision, StagedMerchant } from '../../api/contracts.ts';
 import { formatDate, formatMoney } from '../../shared/format.ts';
 import { UiSelect } from '../../shared/ui';
-import { rankedIdentityMatches } from './model.ts';
+import { invalidDecisions, rankedIdentityMatches, recurringOption } from './model.ts';
 
 const props = defineProps<{
   merchants: StagedMerchant[];
@@ -12,9 +12,10 @@ const props = defineProps<{
   identities: DisplayIdentityReference[];
 }>();
 const emit = defineEmits<{
-  update: [key: string, field: keyof ImportMerchantDecision, value: string];
+  update: [key: string, field: Exclude<keyof ImportMerchantDecision, 'recurring_membership'>, value: string];
   identity: [key: string, identity: DisplayIdentityReference];
   createIdentity: [key: string, displayName: string];
+  recurringMembership: [merchant: StagedMerchant, checked: boolean];
 }>();
 
 const activeKey = ref('');
@@ -22,11 +23,7 @@ const activeInput = ref<HTMLInputElement | null>(null);
 const menu = ref<HTMLElement | null>(null);
 const menuStyle = ref<Record<string, string>>({});
 const query = ref('');
-const invalidCount = computed(() => props.merchants.filter((merchant) => {
-  const decision = props.decisions.get(merchant.merchant_normalized);
-  return decision && !['needs_review', 'exclude'].includes(decision.resolution)
-    && (!decision.category || decision.category === 'Needs review' || (decision.resolution === 'link' && !decision.canonical_group_id));
-}).length);
+const invalidCount = computed(() => invalidDecisions([...props.decisions.values()]).length);
 const activeMerchant = computed(() => props.merchants.find((item) => item.merchant_normalized === activeKey.value) ?? null);
 const activeDecision = computed(() => activeKey.value ? props.decisions.get(activeKey.value) ?? null : null);
 const choices = computed(() => rankedIdentityMatches(query.value, props.identities).slice(0, 8));
@@ -110,6 +107,10 @@ onBeforeUnmount(() => {
             <strong>{{ merchant.merchant_raw }}</strong>
             <small>{{ merchant.transactions }} transaction{{ merchant.transactions === 1 ? '' : 's' }} · {{ formatMoney(merchant.amount) }}</small>
             <small v-if="decisions.get(merchant.merchant_normalized)?.suggested_match" class="identity-suggestion">Suggested match: {{ decisions.get(merchant.merchant_normalized)?.display_name }}</small>
+            <label v-if="recurringOption(merchant, decisions.get(merchant.merchant_normalized))" class="import-recurring-choice">
+              <input type="checkbox" :checked="!!decisions.get(merchant.merchant_normalized)?.recurring_membership" @change="emit('recurringMembership', merchant, ($event.target as HTMLInputElement).checked)">
+              <span>Add to <bdi>{{ recurringOption(merchant, decisions.get(merchant.merchant_normalized))?.display_name }}</bdi> recurring profile · {{ recurringOption(merchant, decisions.get(merchant.merchant_normalized))?.cadence }}</span>
+            </label>
           </td>
           <td><strong>{{ merchant.providers.join(', ').toUpperCase() }}</strong><small>{{ formatDate(merchant.first_date) }} – {{ formatDate(merchant.last_date) }}</small></td>
           <td><UiSelect :model-value="decisions.get(merchant.merchant_normalized)?.resolution ?? ''" density="dense" @update:model-value="emit('update', merchant.merchant_normalized, 'resolution', $event)"><option value="create">Create new rule</option><option value="link">Link existing merchant</option><option v-if="merchant.provider_category" value="provider">Use provider value</option><option value="needs_review">Needs review</option><option value="exclude">Exclude rows</option></UiSelect></td>

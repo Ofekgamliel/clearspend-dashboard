@@ -19,13 +19,33 @@ export function rankedIdentityMatches(query: string, identities: DisplayIdentity
     .filter((entry) => !query.trim() || entry.score > 0).sort((a, b) => b.score - a.score || b.identity.transactions - a.identity.transactions);
 }
 export function strongIdentity(query: string, identities: DisplayIdentityReference[]): DisplayIdentityReference | null {
-  const ranked = identities.map((item) => ({ item, score: Math.max(displayMatchScore(query, item.display_name), ...item.alias_names.map((alias) => displayMatchScore(query, alias))) })).sort((a, b) => b.score - a.score);
-  return ranked[0] && ranked[0].score >= 80 && (!ranked[1] || ranked[0].score - ranked[1].score >= 20) ? ranked[0].item : null;
+  const [best, runnerUp] = rankedIdentityMatches(query, identities);
+  return best && best.score >= 80 && (!runnerUp || best.score - runnerUp.score >= 20) ? best.identity : null;
 }
 export function initialDecision(merchant: StagedMerchant, identities: DisplayIdentityReference[]): ImportMerchantDecision {
   const suggestion = strongIdentity(merchant.merchant_raw, identities);
-  if (suggestion) return { merchant_normalized: merchant.merchant_normalized, resolution: 'link', category: suggestion.category_status === 'unanimous' ? suggestion.category! : 'Needs review', display_name: suggestion.display_name, canonical_group_id: suggestion.canonical_group_id, scope: 'exact', suggested_match: true };
+  if (suggestion) return linkIdentity(merchant, suggestion);
   return { merchant_normalized: merchant.merchant_normalized, resolution: merchant.provider_category ? 'provider' : 'needs_review', category: merchant.provider_category || 'Needs review', display_name: merchant.display_name || merchant.merchant_raw, canonical_group_id: merchant.canonical_group_id || '', scope: merchant.provider_category ? 'exact' : 'batch' };
+}
+export function linkIdentity(merchant: StagedMerchant, identity: DisplayIdentityReference, current?: ImportMerchantDecision): ImportMerchantDecision {
+  const decision: ImportMerchantDecision = {
+    merchant_normalized: merchant.merchant_normalized,
+    resolution: 'link', scope: 'exact', suggested_match: !current,
+    canonical_group_id: identity.canonical_group_id, display_name: identity.display_name,
+    category: identity.category_status === 'unanimous' ? identity.category! : current?.category ?? 'Needs review',
+  };
+  const option = recurringOption(merchant, decision);
+  if (current?.resolution === 'link' && current.canonical_group_id === identity.canonical_group_id) {
+    if (current.recurring_membership) decision.recurring_membership = current.recurring_membership;
+  } else if (option?.suggested) {
+    decision.recurring_membership = { mode: 'suggested', revision: option.revision };
+  }
+  return decision;
+}
+export function recurringOption(merchant: StagedMerchant, decision?: ImportMerchantDecision) {
+  if (decision?.resolution === 'link' && decision.scope === 'exact') {
+    return merchant.recurring_options?.[decision.canonical_group_id];
+  }
 }
 export function needsReconciliation(file: StagedFile): boolean { return file.kind === 'statement' && file.status === 'ready' && ['manual_required', 'mismatch'].includes(file.reconciliation?.status ?? ''); }
 export function invalidDecisions(decisions: ImportMerchantDecision[]): ImportMerchantDecision[] { return decisions.filter((item) => !['needs_review', 'exclude'].includes(item.resolution) && (!item.category || item.category === 'Needs review' || (item.resolution === 'link' && !item.canonical_group_id))); }
